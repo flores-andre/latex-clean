@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LaTeX Viewer</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/katex.min.css" integrity="sha384-nH0MfJ44wi1dd7w6jinlyBgljjS8EJAh2JBoRad8a3VDw2K69vfaaqm4WnR+gXtA" crossorigin="anonymous">
+  <style>
+    @font-face {
+      font-family: "Latin Modern Roman";
+      src: url("https://cdn.jsdelivr.net/npm/latex.css@1.14.0/fonts/LM-regular.woff2") format("woff2");
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    :root {
+      --background: #14171a;
+      --text: #f1efe9;
+      --panel: #1e2327;
+      --border: #59636b;
+      --accent: #f0b94a;
+      --on-accent: #1b1505;
+      color-scheme: dark;
+    }
+
+    [data-theme="light"] {
+      --background: #ffffff;
+      --text: #15181b;
+      --panel: #eef1f3;
+      --border: #7c8790;
+      --accent: #1f5fa8;
+      --on-accent: #ffffff;
+      color-scheme: light;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+      background: var(--background);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+
+    #panel {
+      flex: none;
+      max-height: 65vh;
+      overflow-y: auto;
+      padding: 12px 16px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+
+    #input {
+      display: block;
+      width: 100%;
+      height: 130px;
+      min-height: 60px;
+      max-height: 45vh;
+      padding: 10px 12px;
+      resize: vertical;
+      background: var(--background);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font: 16px/1.5 ui-monospace, Consolas, Menlo, monospace;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px 18px;
+      margin-top: 10px;
+      font-size: 15px;
+    }
+
+    .controls label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    #thumbnails {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .thumbnail {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .thumbnail img {
+      width: 56px;
+      height: 40px;
+      object-fit: contain;
+      background: #ffffff;
+      border-radius: 4px;
+    }
+
+    input[type="range"],
+    input[type="checkbox"] {
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+    }
+
+    button,
+    select {
+      min-height: 40px;
+      padding: 0 14px;
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    #present {
+      margin-left: auto;
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--on-accent);
+      font-weight: 600;
+    }
+
+    :focus-visible {
+      outline: 3px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .dragging #panel {
+      outline: 3px dashed var(--accent);
+      outline-offset: -6px;
+    }
+
+    #screen {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      overflow: auto;
+      padding: 4vmin 5vw;
+    }
+
+    #screen:focus-visible {
+      outline: none;
+    }
+
+    #stage {
+      display: flex;
+      align-items: center;
+      gap: 32px;
+      width: 100%;
+      margin: auto;
+    }
+
+    #stage.below {
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    #content {
+      flex: 1;
+      min-width: 0;
+      font-family: "Latin Modern Roman", "CMU Serif", "Times New Roman", serif;
+      font-size: 42px;
+      line-height: 1.4;
+      white-space: pre-wrap;
+      overflow-wrap: break-word;
+    }
+
+    #stage.below #content {
+      flex: none;
+      width: 100%;
+    }
+
+    #content.centered {
+      text-align: center;
+    }
+
+    #content .katex {
+      font-size: 1em;
+    }
+
+    #content .katex-display {
+      margin: 0.5em 0;
+    }
+
+    #figures {
+      flex: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+    }
+
+    #stage.below #figures {
+      flex-direction: row;
+    }
+
+    #figures img {
+      display: block;
+      flex: none;
+      height: auto;
+      background: #ffffff;
+      border-radius: 4px;
+    }
+
+    .notice {
+      padding: 10px 16px;
+      background: #8f1d1d;
+      color: #ffffff;
+    }
+
+    #edit {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      opacity: 0.25;
+    }
+
+    #edit:hover,
+    #edit:focus-visible {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <div id="panel">
+    <textarea id="input" aria-label="Text with LaTeX" placeholder="Paste your text with LaTeX here" spellcheck="false"></textarea>
+    <div class="controls">
+      <label>Text size <input type="range" id="text-size" min="16" max="120" value="42"></label>
+      <label><input type="checkbox" id="auto-fit" checked> Fit to screen</label>
+      <label><input type="checkbox" id="centered"> Center</label>
+      <button type="button" id="theme">Light theme</button>
+      <button type="button" id="add-images">Add images</button>
+      <input type="file" id="file-picker" accept="image/png,image/jpeg" multiple hidden>
+      <button type="button" id="present">Clean screen</button>
+    </div>
+    <div class="controls" id="image-controls" hidden>
+      <div id="thumbnails"></div>
+      <label>Image size <input type="range" id="image-size" min="15" max="75" value="40"></label>
+      <label>Position
+        <select id="image-position">
+          <option value="beside">Beside text</option>
+          <option value="below">Below text</option>
+        </select>
+      </label>
+    </div>
+  </div>
+  <p id="katex-notice" class="notice" role="alert" hidden>KaTeX could not be loaded. Check your internet connection and reload the page.</p>
+  <p id="image-notice" class="notice" role="alert" hidden></p>
+  <main id="screen" tabindex="0" aria-label="Rendered text">
+    <div id="stage">
+      <div id="content"></div>
+      <div id="figures" hidden></div>
+    </div>
+  </main>
+  <button type="button" id="edit" hidden>Edit</button>
+
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/katex.min.js" integrity="sha384-CwjPRVHTvLiMBFjEoij+QZViMV5rhTOIp7CJzl24JEqpRDA1sJFHVXXLURktbYYp" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/contrib/auto-render.min.js" integrity="sha384-bjyGPfbij8/NDKJhSGZNP/khQVgtHUE5exjm4Ydllo42FwIgYsdLO2lXGmRBf5Mz" crossorigin="anonymous"></script>
+  <script>
+    const STORAGE_KEY = 'latex-viewer';
+    const IMAGE_TYPES = ['image/png', 'image/jpeg'];
+    const NARROW_WIDTH = 700;
+    const EXAMPLE = String.raw`A block of mass $m = 2\,\text{kg}$ slides without friction down an incline of angle $\theta = 30^\circ$. Find its acceleration.
+
+$$a = g\sin\theta = (9.8)\left(\frac{1}{2}\right) = 4.9\ \text{m/s}^2$$`;
+
+    const byId = (id) => document.getElementById(id);
+    const root = document.documentElement;
+    const panel = byId('panel');
+    const input = byId('input');
+    const textSize = byId('text-size');
+    const autoFit = byId('auto-fit');
+    const centered = byId('centered');
+    const themeButton = byId('theme');
+    const filePicker = byId('file-picker');
+    const imageControls = byId('image-controls');
+    const thumbnails = byId('thumbnails');
+    const imageSize = byId('image-size');
+    const imagePosition = byId('image-position');
+    const imageNotice = byId('image-notice');
+    const screenArea = byId('screen');
+    const stage = byId('stage');
+    const content = byId('content');
+    const figures = byId('figures');
+    const editButton = byId('edit');
+
+    let images = [];
+
+    const mathOptions = {
+      delimiters: [
+        { left: '$$', right: '$$', display: true },
+        { left: '\\[', right: '\\]', display: true },
+        { left: '\\begin{equation}', right: '\\end{equation}', display: true },
+        { left: '\\begin{equation*}', right: '\\end{equation*}', display: true },
+        { left: '\\begin{align}', right: '\\end{align}', display: true },
+        { left: '\\begin{align*}', right: '\\end{align*}', display: true },
+        { left: '\\begin{gather}', right: '\\end{gather}', display: true },
+        { left: '\\begin{gather*}', right: '\\end{gather*}', display: true },
+        { left: '\\(', right: '\\)', display: false },
+        { left: '$', right: '$', display: false }
+      ],
+      throwOnError: false
+    };
+
+    function loadSettings() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+      } catch {
+        return {};
+      }
+    }
+
+    function saveSettings() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          text: input.value,
+          textSize: textSize.value,
+          autoFit: autoFit.checked,
+          centered: centered.checked,
+          theme: root.dataset.theme,
+          imageSize: imageSize.value,
+          imagePosition: imagePosition.value
+        }));
+      } catch {
+        return;
+      }
+    }
+
+    function accessImageStore(mode, action) {
+      return new Promise((resolve, reject) => {
+        const opening = indexedDB.open(STORAGE_KEY, 1);
+        opening.onupgradeneeded = () => opening.result.createObjectStore('images');
+        opening.onerror = () => reject(opening.error);
+        opening.onsuccess = () => {
+          const database = opening.result;
+          const transaction = database.transaction('images', mode);
+          const request = action(transaction.objectStore('images'));
+          transaction.oncomplete = () => {
+            database.close();
+            resolve(request.result);
+          };
+          transaction.onabort = () => {
+            database.close();
+            reject(transaction.error);
+          };
+        };
+      });
+    }
+
+    async function saveImages() {
+      try {
+        const files = images.map((image) => image.file);
+        await accessImageStore('readwrite', (store) => store.put(files, 'current'));
+      } catch {
+        showImageNotice('The images are visible now, but this browser could not save them for your next visit.');
+      }
+    }
+
+    function showImageNotice(message) {
+      imageNotice.textContent = message;
+      imageNotice.hidden = !message;
+    }
+
+    async function readImage(file) {
+      const url = URL.createObjectURL(file);
+      const element = new Image();
+      element.src = url;
+      element.alt = file.name || 'Problem figure';
+      try {
+        await element.decode();
+      } catch (error) {
+        URL.revokeObjectURL(url);
+        throw error;
+      }
+      return { file, url, element, ratio: element.naturalWidth / element.naturalHeight };
+    }
+
+    async function loadImages(files) {
+      const accepted = files.filter((file) => IMAGE_TYPES.includes(file.type));
+      const results = await Promise.allSettled(accepted.map(readImage));
+      const loaded = results.filter((result) => result.status === 'fulfilled').map((result) => result.value);
+      images.push(...loaded);
+      showImages();
+      return files.length - loaded.length;
+    }
+
+    async function addImages(files) {
+      if (!files.length) {
+        return;
+      }
+      const rejected = await loadImages(files);
+      showImageNotice(rejected ? 'Some files could not be added. Use JPG or PNG images.' : '');
+      await saveImages();
+    }
+
+    function removeImage(image) {
+      images = images.filter((item) => item !== image);
+      URL.revokeObjectURL(image.url);
+      showImageNotice('');
+      showImages();
+      saveImages();
+      byId('add-images').focus();
+    }
+
+    function showImages() {
+      figures.replaceChildren(...images.map((image) => image.element));
+      thumbnails.replaceChildren(...images.map((image, index) => {
+        const item = document.createElement('div');
+        const preview = document.createElement('img');
+        const remove = document.createElement('button');
+        item.className = 'thumbnail';
+        preview.src = image.url;
+        preview.alt = '';
+        remove.type = 'button';
+        remove.textContent = 'Remove';
+        remove.setAttribute('aria-label', `Remove image ${index + 1}`);
+        remove.addEventListener('click', () => removeImage(image));
+        item.append(preview, remove);
+        return item;
+      }));
+      figures.hidden = !images.length;
+      imageControls.hidden = !images.length;
+      updateLayout();
+    }
+
+    function sizeImages() {
+      const style = getComputedStyle(screenArea);
+      const width = screenArea.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const height = screenArea.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      const below = imagePosition.value === 'below' || screenArea.clientWidth < NARROW_WIDTH;
+      const share = Number(imageSize.value) / 100;
+      const gaps = 16 * (images.length - 1);
+      stage.classList.toggle('below', below);
+      if (!images.length) {
+        return;
+      }
+      if (below) {
+        const totalRatio = images.reduce((sum, image) => sum + image.ratio, 0);
+        const imageHeight = Math.max(20, Math.min(height * share, (width - gaps) / totalRatio));
+        images.forEach((image) => {
+          image.element.style.width = imageHeight * image.ratio + 'px';
+        });
+      } else {
+        const totalInverse = images.reduce((sum, image) => sum + 1 / image.ratio, 0);
+        const imageWidth = Math.max(20, Math.min(width * share, (height - gaps) / totalInverse));
+        images.forEach((image) => {
+          image.element.style.width = imageWidth + 'px';
+        });
+      }
+    }
+
+    function applyTextSize(value) {
+      content.style.fontSize = value + 'px';
+    }
+
+    function fits() {
+      return screenArea.scrollHeight <= screenArea.clientHeight
+        && screenArea.scrollWidth <= screenArea.clientWidth
+        && content.scrollWidth <= content.clientWidth;
+    }
+
+    function updateLayout() {
+      sizeImages();
+      if (!autoFit.checked || content.hidden) {
+        applyTextSize(textSize.value);
+        return;
+      }
+      let low = Number(textSize.min);
+      let high = Number(textSize.max);
+      while (low < high) {
+        const middle = Math.ceil((low + high) / 2);
+        applyTextSize(middle);
+        if (fits()) {
+          low = middle;
+        } else {
+          high = middle - 1;
+        }
+      }
+      applyTextSize(low);
+      textSize.value = low;
+    }
+
+    function trimAroundDisplayMath() {
+      content.querySelectorAll('.katex-display').forEach((formula) => {
+        const block = formula.parentElement === content ? formula : formula.parentElement;
+        const before = block.previousSibling;
+        const after = block.nextSibling;
+        if (before && before.nodeType === Node.TEXT_NODE) {
+          before.data = before.data.replace(/\s+$/, '');
+        }
+        if (after && after.nodeType === Node.TEXT_NODE) {
+          after.data = after.data.replace(/^\s+/, '');
+        }
+      });
+    }
+
+    function renderText() {
+      content.textContent = input.value.trim();
+      content.hidden = !content.textContent;
+      content.classList.toggle('centered', centered.checked);
+      if (window.renderMathInElement) {
+        renderMathInElement(content, mathOptions);
+        trimAroundDisplayMath();
+      }
+      updateLayout();
+    }
+
+    function applyTheme(name) {
+      root.dataset.theme = name;
+      themeButton.textContent = name === 'dark' ? 'Light theme' : 'Dark theme';
+    }
+
+    function showPanel(visible) {
+      panel.hidden = !visible;
+      editButton.hidden = visible;
+      if (!visible) {
+        showImageNotice('');
+      }
+      updateLayout();
+    }
+
+    async function enterCleanScreen() {
+      showPanel(false);
+      screenArea.focus();
+      try {
+        await root.requestFullscreen();
+      } catch {
+        return;
+      }
+    }
+
+    function leaveCleanScreen() {
+      if (document.fullscreenElement) {
+        document.exitFullscreen();
+      }
+      showPanel(true);
+      input.focus();
+    }
+
+    function hasFiles(event) {
+      return event.dataTransfer && event.dataTransfer.types.includes('Files');
+    }
+
+    async function restoreImages() {
+      try {
+        const files = await accessImageStore('readonly', (store) => store.get('current'));
+        if (files && files.length) {
+          await loadImages(files);
+        }
+      } catch {
+        return;
+      }
+    }
+
+    const settings = loadSettings();
+    input.value = settings.text ?? EXAMPLE;
+    textSize.value = settings.textSize ?? 42;
+    autoFit.checked = settings.autoFit ?? true;
+    centered.checked = settings.centered ?? false;
+    imageSize.value = settings.imageSize ?? 40;
+    imagePosition.value = settings.imagePosition === 'below' ? 'below' : 'beside';
+    applyTheme(settings.theme === 'light' ? 'light' : 'dark');
+    byId('katex-notice').hidden = Boolean(window.katex && window.renderMathInElement);
+
+    input.addEventListener('input', () => {
+      renderText();
+      saveSettings();
+    });
+
+    textSize.addEventListener('input', () => {
+      autoFit.checked = false;
+      updateLayout();
+      saveSettings();
+    });
+
+    [autoFit, imagePosition].forEach((control) => {
+      control.addEventListener('change', () => {
+        updateLayout();
+        saveSettings();
+      });
+    });
+
+    imageSize.addEventListener('input', () => {
+      updateLayout();
+      saveSettings();
+    });
+
+    centered.addEventListener('change', () => {
+      renderText();
+      saveSettings();
+    });
+
+    themeButton.addEventListener('click', () => {
+      applyTheme(root.dataset.theme === 'dark' ? 'light' : 'dark');
+      saveSettings();
+    });
+
+    byId('add-images').addEventListener('click', () => filePicker.click());
+
+    filePicker.addEventListener('change', () => {
+      const files = [...filePicker.files];
+      filePicker.value = '';
+      addImages(files);
+    });
+
+    document.addEventListener('paste', (event) => {
+      const files = [...event.clipboardData.files];
+      if (files.length && !event.clipboardData.getData('text/plain')) {
+        event.preventDefault();
+        addImages(files);
+      }
+    });
+
+    document.addEventListener('dragover', (event) => {
+      if (hasFiles(event)) {
+        event.preventDefault();
+        document.body.classList.add('dragging');
+      }
+    });
+
+    document.addEventListener('dragleave', (event) => {
+      if (!event.relatedTarget) {
+        document.body.classList.remove('dragging');
+      }
+    });
+
+    document.addEventListener('drop', (event) => {
+      if (hasFiles(event)) {
+        event.preventDefault();
+        document.body.classList.remove('dragging');
+        addImages([...event.dataTransfer.files]);
+      }
+    });
+
+    byId('present').addEventListener('click', enterCleanScreen);
+    editButton.addEventListener('click', leaveCleanScreen);
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && panel.hidden) {
+        leaveCleanScreen();
+      }
+    });
+
+    document.addEventListener('fullscreenchange', () => {
+      if (!document.fullscreenElement && panel.hidden) {
+        leaveCleanScreen();
+      }
+    });
+
+    new ResizeObserver(updateLayout).observe(screenArea);
+    document.fonts.addEventListener('loadingdone', updateLayout);
+    renderText();
+    restoreImages();
+  </script>
+</body>
+</html>
