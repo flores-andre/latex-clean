@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -19,8 +19,8 @@
       --text: #f1efe9;
       --panel: #1e2327;
       --border: #59636b;
-      --accent: #f0b94a;
-      --on-accent: #1b1505;
+      --accent: #ffffff;
+      --on-accent: #14171a;
       color-scheme: dark;
     }
 
@@ -61,7 +61,36 @@
       overflow-y: auto;
       padding: 12px 16px;
       background: var(--panel);
+    }
+
+    #panel-toggle {
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      min-height: 28px;
+      padding: 0;
+      border: 0;
       border-bottom: 1px solid var(--border);
+      border-radius: 0;
+    }
+
+    #panel-toggle:hover {
+      color: var(--accent);
+    }
+
+    #panel-toggle:focus-visible {
+      outline-offset: -3px;
+    }
+
+    #panel-toggle[aria-expanded="false"] {
+      background: transparent;
+      border-bottom-color: transparent;
+    }
+
+    #panel-toggle[aria-expanded="false"] svg {
+      transform: rotate(180deg);
     }
 
     #input {
@@ -254,7 +283,7 @@
       <label>Text size <input type="range" id="text-size" min="16" max="120" value="42"></label>
       <label><input type="checkbox" id="auto-fit" checked> Fit to screen</label>
       <label><input type="checkbox" id="centered"> Center</label>
-      <button type="button" id="theme">Light theme</button>
+      <button type="button" id="theme">Dark theme</button>
       <button type="button" id="add-images">Add images</button>
       <input type="file" id="file-picker" accept="image/png,image/jpeg" multiple hidden>
       <button type="button" id="present">Clean screen</button>
@@ -270,6 +299,9 @@
       </label>
     </div>
   </div>
+  <button type="button" id="panel-toggle" aria-controls="panel" aria-expanded="true" aria-label="Collapse editor" title="Collapse editor">
+    <svg width="22" height="12" viewBox="0 0 22 12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l8-8 8 8"/></svg>
+  </button>
   <p id="katex-notice" class="notice" role="alert" hidden>KaTeX could not be loaded. Check your internet connection and reload the page.</p>
   <p id="image-notice" class="notice" role="alert" hidden></p>
   <main id="screen" tabindex="0" aria-label="Rendered text">
@@ -293,6 +325,7 @@ $$a = g\sin\theta = (9.8)\left(\frac{1}{2}\right) = 4.9\ \text{m/s}^2$$`;
     const byId = (id) => document.getElementById(id);
     const root = document.documentElement;
     const panel = byId('panel');
+    const panelToggle = byId('panel-toggle');
     const input = byId('input');
     const textSize = byId('text-size');
     const autoFit = byId('auto-fit');
@@ -311,6 +344,8 @@ $$a = g\sin\theta = (9.8)\left(\frac{1}{2}\right) = 4.9\ \text{m/s}^2$$`;
     const editButton = byId('edit');
 
     let images = [];
+    let collapsed = false;
+    let cleanScreen = false;
 
     const mathOptions = {
       delimiters: [
@@ -343,9 +378,10 @@ $$a = g\sin\theta = (9.8)\left(\frac{1}{2}\right) = 4.9\ \text{m/s}^2$$`;
           textSize: textSize.value,
           autoFit: autoFit.checked,
           centered: centered.checked,
-          theme: root.dataset.theme,
+          colorTheme: root.dataset.theme,
           imageSize: imageSize.value,
-          imagePosition: imagePosition.value
+          imagePosition: imagePosition.value,
+          collapsed
         }));
       } catch {
         return;
@@ -536,17 +572,21 @@ $$a = g\sin\theta = (9.8)\left(\frac{1}{2}\right) = 4.9\ \text{m/s}^2$$`;
       themeButton.textContent = name === 'dark' ? 'Light theme' : 'Dark theme';
     }
 
-    function showPanel(visible) {
-      panel.hidden = !visible;
-      editButton.hidden = visible;
-      if (!visible) {
-        showImageNotice('');
-      }
+    function updatePanel() {
+      const label = collapsed ? 'Expand editor' : 'Collapse editor';
+      panel.hidden = collapsed || cleanScreen;
+      panelToggle.hidden = cleanScreen;
+      editButton.hidden = !cleanScreen;
+      panelToggle.setAttribute('aria-expanded', String(!collapsed));
+      panelToggle.setAttribute('aria-label', label);
+      panelToggle.title = label;
       updateLayout();
     }
 
     async function enterCleanScreen() {
-      showPanel(false);
+      cleanScreen = true;
+      showImageNotice('');
+      updatePanel();
       screenArea.focus();
       try {
         await root.requestFullscreen();
@@ -559,7 +599,8 @@ $$a = g\sin\theta = (9.8)\left(\frac{1}{2}\right) = 4.9\ \text{m/s}^2$$`;
       if (document.fullscreenElement) {
         document.exitFullscreen();
       }
-      showPanel(true);
+      cleanScreen = false;
+      updatePanel();
       input.focus();
     }
 
@@ -585,7 +626,8 @@ $$a = g\sin\theta = (9.8)\left(\frac{1}{2}\right) = 4.9\ \text{m/s}^2$$`;
     centered.checked = settings.centered ?? false;
     imageSize.value = settings.imageSize ?? 40;
     imagePosition.value = settings.imagePosition === 'below' ? 'below' : 'beside';
-    applyTheme(settings.theme === 'light' ? 'light' : 'dark');
+    applyTheme(settings.colorTheme === 'dark' ? 'dark' : 'light');
+    collapsed = settings.collapsed === true;
     byId('katex-notice').hidden = Boolean(window.katex && window.renderMathInElement);
 
     input.addEventListener('input', () => {
@@ -658,23 +700,30 @@ $$a = g\sin\theta = (9.8)\left(\frac{1}{2}\right) = 4.9\ \text{m/s}^2$$`;
       }
     });
 
+    panelToggle.addEventListener('click', () => {
+      collapsed = !collapsed;
+      updatePanel();
+      saveSettings();
+    });
+
     byId('present').addEventListener('click', enterCleanScreen);
     editButton.addEventListener('click', leaveCleanScreen);
 
     document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && panel.hidden) {
+      if (event.key === 'Escape' && cleanScreen) {
         leaveCleanScreen();
       }
     });
 
     document.addEventListener('fullscreenchange', () => {
-      if (!document.fullscreenElement && panel.hidden) {
+      if (!document.fullscreenElement && cleanScreen) {
         leaveCleanScreen();
       }
     });
 
     new ResizeObserver(updateLayout).observe(screenArea);
     document.fonts.addEventListener('loadingdone', updateLayout);
+    updatePanel();
     renderText();
     restoreImages();
   </script>
