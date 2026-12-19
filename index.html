@@ -182,11 +182,17 @@
       cursor: pointer;
     }
 
+    #actions {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      margin-left: auto;
+    }
+
     #support {
       display: inline-flex;
       align-items: center;
       min-height: 40px;
-      margin-left: auto;
       color: var(--text);
       text-underline-offset: 4px;
     }
@@ -320,8 +326,10 @@
       </label>
       <button type="button" id="add-images">Add images</button>
       <input type="file" id="file-picker" accept="image/png,image/jpeg" multiple hidden>
-      <a id="support" href="https://www.paypal.com/paypalme/eafpp" target="_blank" rel="noopener">Support this project</a>
-      <button type="button" id="present">Clean screen</button>
+      <div id="actions">
+        <a id="support" href="https://paypal.me/andrefloresweb" target="_blank" rel="noopener">Support this project</a>
+        <button type="button" id="present">Clean screen</button>
+      </div>
     </div>
     <div class="controls" id="image-controls" hidden>
       <div id="thumbnails"></div>
@@ -354,9 +362,6 @@
     const THEMES = ['light', 'dark', 'matte'];
     const IMAGE_TYPES = ['image/png', 'image/jpeg'];
     const NARROW_WIDTH = 700;
-    const EXAMPLE = String.raw`A block of mass $m = 2\,\text{kg}$ slides without friction down an incline of angle $\theta = 30^\circ$. Find its acceleration.
-
-$$a = g\sin\theta = (9.8)\left(\frac{1}{2}\right) = 4.9\ \text{m/s}^2$$`;
 
     const byId = (id) => document.getElementById(id);
     const root = document.documentElement;
@@ -675,7 +680,7 @@ $$a = g\sin\theta = (9.8)\left(\frac{1}{2}\right) = 4.9\ \text{m/s}^2$$`;
     }
 
     const settings = loadSettings();
-    input.value = settings.text ?? EXAMPLE;
+    input.value = settings.text ?? '';
     textSize.value = settings.textSize ?? 42;
     autoFit.checked = settings.autoFit ?? true;
     centered.checked = settings.centered ?? false;
