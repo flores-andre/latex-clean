@@ -92,6 +92,20 @@
       border-radius: 0;
     }
 
+    #panel.sliding {
+      overflow: hidden;
+    }
+
+    #panel-toggle svg {
+      transition: transform 280ms ease;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      #panel-toggle svg {
+        transition: none;
+      }
+    }
+
     #panel-toggle:hover {
       color: var(--accent);
     }
@@ -315,20 +329,19 @@
     <textarea id="input" aria-label="Text with LaTeX" placeholder="Paste your text with LaTeX here" spellcheck="false"></textarea>
     <div class="controls">
       <label>Text size <input type="range" id="text-size" min="16" max="120" value="42"></label>
-      <label><input type="checkbox" id="auto-fit" checked> Fit to screen</label>
       <label><input type="checkbox" id="centered"> Center</label>
       <label>Theme
         <select id="theme">
           <option value="light">Light</option>
-          <option value="dark">Dark</option>
           <option value="matte">Matte</option>
+          <option value="dark">Dark</option>
         </select>
       </label>
       <button type="button" id="add-images">Add images</button>
       <input type="file" id="file-picker" accept="image/png,image/jpeg" multiple hidden>
       <div id="actions">
         <a id="support" href="https://paypal.me/andrefloresweb" target="_blank" rel="noopener">Support this project</a>
-        <button type="button" id="present">Clean screen</button>
+        <button type="button" id="present">Full screen</button>
       </div>
     </div>
     <div class="controls" id="image-controls" hidden>
@@ -359,7 +372,7 @@
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/contrib/auto-render.min.js" integrity="sha384-bjyGPfbij8/NDKJhSGZNP/khQVgtHUE5exjm4Ydllo42FwIgYsdLO2lXGmRBf5Mz" crossorigin="anonymous"></script>
   <script>
     const STORAGE_KEY = 'latex-viewer';
-    const THEMES = ['light', 'dark', 'matte'];
+    const THEMES = ['light', 'matte', 'dark'];
     const IMAGE_TYPES = ['image/png', 'image/jpeg'];
     const NARROW_WIDTH = 700;
 
@@ -369,7 +382,6 @@
     const panelToggle = byId('panel-toggle');
     const input = byId('input');
     const textSize = byId('text-size');
-    const autoFit = byId('auto-fit');
     const centered = byId('centered');
     const themeSelect = byId('theme');
     const filePicker = byId('file-picker');
@@ -387,6 +399,7 @@
     let images = [];
     let collapsed = false;
     let cleanScreen = false;
+    let panelAnimation = null;
 
     const mathOptions = {
       delimiters: [
@@ -417,7 +430,6 @@
         localStorage.setItem(STORAGE_KEY, JSON.stringify({
           text: input.value,
           textSize: textSize.value,
-          autoFit: autoFit.checked,
           centered: centered.checked,
           colorTheme: root.dataset.theme,
           imageSize: imageSize.value,
@@ -556,31 +568,9 @@
       content.style.fontSize = value + 'px';
     }
 
-    function fits() {
-      return screenArea.scrollHeight <= screenArea.clientHeight
-        && screenArea.scrollWidth <= screenArea.clientWidth
-        && content.scrollWidth <= content.clientWidth;
-    }
-
     function updateLayout() {
       sizeImages();
-      if (!autoFit.checked || content.hidden) {
-        applyTextSize(textSize.value);
-        return;
-      }
-      let low = Number(textSize.min);
-      let high = Number(textSize.max);
-      while (low < high) {
-        const middle = Math.ceil((low + high) / 2);
-        applyTextSize(middle);
-        if (fits()) {
-          low = middle;
-        } else {
-          high = middle - 1;
-        }
-      }
-      applyTextSize(low);
-      textSize.value = low;
+      applyTextSize(textSize.value);
     }
 
     function trimAroundDisplayMath() {
@@ -643,6 +633,39 @@
       updateLayout();
     }
 
+    function togglePanel() {
+      const startHeight = panel.hidden ? 0 : panel.getBoundingClientRect().height;
+      if (panelAnimation) {
+        panelAnimation.cancel();
+        panelAnimation = null;
+        panel.classList.remove('sliding');
+      }
+      collapsed = !collapsed;
+      updatePanel();
+      saveSettings();
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        return;
+      }
+      panel.hidden = false;
+      const fullHeight = panel.getBoundingClientRect().height;
+      const padding = parseFloat(getComputedStyle(panel).paddingTop);
+      const frame = (height) => ({
+        height: height + 'px',
+        paddingTop: padding * height / fullHeight + 'px',
+        paddingBottom: padding * height / fullHeight + 'px'
+      });
+      panel.classList.add('sliding');
+      panelAnimation = panel.animate(
+        [frame(startHeight), frame(collapsed ? 0 : fullHeight)],
+        { duration: 280, easing: 'ease' }
+      );
+      panelAnimation.onfinish = () => {
+        panelAnimation = null;
+        panel.classList.remove('sliding');
+        panel.hidden = collapsed || cleanScreen;
+      };
+    }
+
     async function enterCleanScreen() {
       cleanScreen = true;
       showImageNotice('');
@@ -682,7 +705,6 @@
     const settings = loadSettings();
     input.value = settings.text ?? '';
     textSize.value = settings.textSize ?? 42;
-    autoFit.checked = settings.autoFit ?? true;
     centered.checked = settings.centered ?? false;
     imageSize.value = settings.imageSize ?? 40;
     imagePosition.value = settings.imagePosition === 'below' ? 'below' : 'beside';
@@ -697,16 +719,13 @@
     });
 
     textSize.addEventListener('input', () => {
-      autoFit.checked = false;
       updateLayout();
       saveSettings();
     });
 
-    [autoFit, imagePosition].forEach((control) => {
-      control.addEventListener('change', () => {
-        updateLayout();
-        saveSettings();
-      });
+    imagePosition.addEventListener('change', () => {
+      updateLayout();
+      saveSettings();
     });
 
     imageSize.addEventListener('input', () => {
@@ -761,11 +780,7 @@
       }
     });
 
-    panelToggle.addEventListener('click', () => {
-      collapsed = !collapsed;
-      updatePanel();
-      saveSettings();
-    });
+    panelToggle.addEventListener('click', togglePanel);
 
     byId('present').addEventListener('click', enterCleanScreen);
     editButton.addEventListener('click', leaveCleanScreen);
