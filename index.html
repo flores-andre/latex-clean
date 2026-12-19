@@ -34,6 +34,20 @@
       color-scheme: light;
     }
 
+    [data-theme="matte"] {
+      --background: #e6dfd1;
+      --text: #2c2a26;
+      --panel: #d9d1c1;
+      --border: #81796b;
+      --accent: #4a443a;
+      --on-accent: #f3eee3;
+      color-scheme: light;
+    }
+
+    [data-theme="matte"] #figures img {
+      mix-blend-mode: multiply;
+    }
+
     * {
       box-sizing: border-box;
       margin: 0;
@@ -166,8 +180,20 @@
       cursor: pointer;
     }
 
-    #present {
+    #support {
+      display: inline-flex;
+      align-items: center;
+      min-height: 40px;
       margin-left: auto;
+      color: var(--text);
+      text-underline-offset: 4px;
+    }
+
+    #support:hover {
+      color: var(--accent);
+    }
+
+    #present {
       background: var(--accent);
       border-color: var(--accent);
       color: var(--on-accent);
@@ -283,9 +309,16 @@
       <label>Text size <input type="range" id="text-size" min="16" max="120" value="42"></label>
       <label><input type="checkbox" id="auto-fit" checked> Fit to screen</label>
       <label><input type="checkbox" id="centered"> Center</label>
-      <button type="button" id="theme">Dark theme</button>
+      <label>Theme
+        <select id="theme">
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+          <option value="matte">Matte</option>
+        </select>
+      </label>
       <button type="button" id="add-images">Add images</button>
       <input type="file" id="file-picker" accept="image/png,image/jpeg" multiple hidden>
+      <a id="support" href="https://www.paypal.com/paypalme/eafpp" target="_blank" rel="noopener">Support this project</a>
       <button type="button" id="present">Clean screen</button>
     </div>
     <div class="controls" id="image-controls" hidden>
@@ -316,6 +349,7 @@
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/contrib/auto-render.min.js" integrity="sha384-bjyGPfbij8/NDKJhSGZNP/khQVgtHUE5exjm4Ydllo42FwIgYsdLO2lXGmRBf5Mz" crossorigin="anonymous"></script>
   <script>
     const STORAGE_KEY = 'latex-viewer';
+    const THEMES = ['light', 'dark', 'matte'];
     const IMAGE_TYPES = ['image/png', 'image/jpeg'];
     const NARROW_WIDTH = 700;
     const EXAMPLE = String.raw`A block of mass $m = 2\,\text{kg}$ slides without friction down an incline of angle $\theta = 30^\circ$. Find its acceleration.
@@ -330,7 +364,7 @@ $$a = g\sin\theta = (9.8)\left(\frac{1}{2}\right) = 4.9\ \text{m/s}^2$$`;
     const textSize = byId('text-size');
     const autoFit = byId('auto-fit');
     const centered = byId('centered');
-    const themeButton = byId('theme');
+    const themeSelect = byId('theme');
     const filePicker = byId('file-picker');
     const imageControls = byId('image-controls');
     const thumbnails = byId('thumbnails');
@@ -556,6 +590,24 @@ $$a = g\sin\theta = (9.8)\left(\frac{1}{2}\right) = 4.9\ \text{m/s}^2$$`;
       });
     }
 
+    function attachPunctuation() {
+      content.querySelectorAll('.katex').forEach((formula) => {
+        if (formula.closest('.katex-display')) {
+          return;
+        }
+        const after = formula.parentElement === content ? formula.nextSibling : formula.parentElement.nextSibling;
+        const pieces = formula.querySelectorAll('.katex-html > .base');
+        if (!pieces.length || !after || after.nodeType !== Node.TEXT_NODE) {
+          return;
+        }
+        const match = after.data.match(/^[.,;:!?)\]]+/);
+        if (match) {
+          pieces[pieces.length - 1].append(match[0]);
+          after.data = after.data.slice(match[0].length);
+        }
+      });
+    }
+
     function renderText() {
       content.textContent = input.value.trim();
       content.hidden = !content.textContent;
@@ -563,13 +615,14 @@ $$a = g\sin\theta = (9.8)\left(\frac{1}{2}\right) = 4.9\ \text{m/s}^2$$`;
       if (window.renderMathInElement) {
         renderMathInElement(content, mathOptions);
         trimAroundDisplayMath();
+        attachPunctuation();
       }
       updateLayout();
     }
 
     function applyTheme(name) {
       root.dataset.theme = name;
-      themeButton.textContent = name === 'dark' ? 'Light theme' : 'Dark theme';
+      themeSelect.value = name;
     }
 
     function updatePanel() {
@@ -626,7 +679,8 @@ $$a = g\sin\theta = (9.8)\left(\frac{1}{2}\right) = 4.9\ \text{m/s}^2$$`;
     centered.checked = settings.centered ?? false;
     imageSize.value = settings.imageSize ?? 40;
     imagePosition.value = settings.imagePosition === 'below' ? 'below' : 'beside';
-    applyTheme(settings.colorTheme === 'dark' ? 'dark' : 'light');
+    const savedTheme = settings.colorTheme === 'gamer' ? 'matte' : settings.colorTheme;
+    applyTheme(THEMES.includes(savedTheme) ? savedTheme : 'light');
     collapsed = settings.collapsed === true;
     byId('katex-notice').hidden = Boolean(window.katex && window.renderMathInElement);
 
@@ -658,8 +712,8 @@ $$a = g\sin\theta = (9.8)\left(\frac{1}{2}\right) = 4.9\ \text{m/s}^2$$`;
       saveSettings();
     });
 
-    themeButton.addEventListener('click', () => {
-      applyTheme(root.dataset.theme === 'dark' ? 'light' : 'dark');
+    themeSelect.addEventListener('change', () => {
+      applyTheme(themeSelect.value);
       saveSettings();
     });
 
@@ -721,7 +775,11 @@ $$a = g\sin\theta = (9.8)\left(\frac{1}{2}\right) = 4.9\ \text{m/s}^2$$`;
       }
     });
 
-    new ResizeObserver(updateLayout).observe(screenArea);
+    let pendingLayout = 0;
+    new ResizeObserver(() => {
+      cancelAnimationFrame(pendingLayout);
+      pendingLayout = requestAnimationFrame(updateLayout);
+    }).observe(screenArea);
     document.fonts.addEventListener('loadingdone', updateLayout);
     updatePanel();
     renderText();
